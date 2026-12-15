@@ -16,15 +16,31 @@ A Stripe monetization integration for WSO2 API Manager 4.x. Enables API provider
 
 ## Compatibility
 
-**This version (v1.6.0) supports WSO2 API Manager 4.5.0 and above.** For older APIM versions, use the corresponding earlier release.
+**This version (1.7.x) supports WSO2 API Manager 4.7.0.** For other APIM versions, use the corresponding release from the table below.
 
 | Extension Version | WSO2 API Manager Version |
 |:-:|:-:|
 | 1.0.x | 3.0.0 |
 | 1.1.x | 3.1.0 – 3.2.0 |
 | 1.2.x | 4.0.0 |
-| 1.3.x – 1.5.x | 4.1.0 |
-| **1.6.x** | **4.5.0** |
+| 1.3.x – 1.4.1 | 4.1.0 |
+| 1.4.2 | 4.2.0 |
+| 1.5.0 | 4.3.0 |
+| 1.5.1 | 4.3.0 – 4.4.0 |
+| 1.6.x | 4.5.0 – 4.6.0 |
+| **1.7.x** | **4.7.0** |
+
+---
+
+## Building and Installing
+
+Build the extension with JDK 21 (needed to resolve the WSO2 Carbon dependencies):
+
+```
+mvn clean install
+```
+
+For the full configuration steps (database tables, `deployment.toml`, workflow extensions and tenant settings), see [configuring API monetization](https://apim.docs.wso2.com/en/latest/monitoring/api-monetization/monetizing-an-api/).
 
 ---
 
@@ -64,17 +80,18 @@ Exposes a REST API at `https://<host>:9443/api/am/stripe/`.
 
 | Endpoint | Method | Purpose |
 |---|---|---|
-| `/webhook` | POST | Receives Stripe push events. Verifies the `Stripe-Signature` header, resolves the tenant from the `?tenantDomain=` query parameter, and dispatches to the appropriate handler. |
-| `/checkout-url` | GET | Returns the pending Stripe Checkout URL for a given workflow reference. Used by the DevPortal UI to redirect the subscriber to Stripe's hosted payment page. |
+| `/webhook` | POST | Receives Stripe push events. Resolves the tenant from the `?tenantDomain=` query parameter (or from the event's `metadata.tenantDomain`, defaulting to `carbon.super`), verifies the `Stripe-Signature` header, and dispatches to the appropriate handler. |
+| `/checkout-url` | GET | Returns the pending Stripe Checkout URL for a given subscription (`subscriptionId` query parameter). Used by the DevPortal UI to redirect the subscriber to Stripe's hosted payment page. |
 | `/complete-session` | GET | Browser-redirect fallback path. After checkout, Stripe redirects the browser to `success_url?session_id={id}`. This endpoint approves the APIM workflow if the primary webhook delivery was delayed. |
-| `/portal-url` | GET | Creates a Stripe Billing Portal session for a given APIM subscription and returns the hosted URL. The subscriber uses this to update payment methods, view invoices, and manage their subscription. |
-| `/oidc/callback` | GET | OIDC authorization-code callback. Exchanges the code for a token, stores the authenticated username in the session, and redirects back to the original URL. |
+| `/portal-url` | GET | Creates a Stripe Billing Portal session for a given APIM subscription (`subscriptionId` and `tenantDomain` query parameters) and returns the hosted URL. The subscriber uses this to update payment methods, view invoices, and manage their subscription. |
+| `/configure` | GET | Registers the OAuth2 service provider used for OIDC authentication (see below). Call it once after deploying the WAR. |
+| `/callback` | GET | OIDC authorization-code callback. Exchanges the code for a token, stores the authenticated username in the session, and redirects back to the original URL. |
 
 ### OIDC Authentication
 
 The `/checkout-url` and `/portal-url` endpoints require the caller to be authenticated. If no valid session exists, the request is redirected for OIDC login, then back to the original URL after authentication.
 
-The OAuth2 service provider (`apim_stripe_service`) is registered automatically via the Dynamic Client Registration (DCR) API on the first OIDC request. After registration, apply the following manual configuration in the Management Console under the `apim_stripe_service` SP:
+The OAuth2 service provider (`apim_stripe_service`) is registered via the Dynamic Client Registration (DCR) API when the `/configure` endpoint is called, or lazily on the first OIDC request. After registration, apply the following manual configuration in the Management Console under the `apim_stripe_service` SP:
 
 1. Enable **SaaS Application**
 2. **Claim Configuration** → set Subject Claim URI to `http://wso2.org/claims/username`
